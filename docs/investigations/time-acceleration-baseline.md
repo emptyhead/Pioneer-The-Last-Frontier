@@ -1,140 +1,43 @@
-# Time Acceleration — Existing Architecture Baseline
+# Time Acceleration — Audit Findings
 
-Status: Initial investigation; findings require source verification.
-Scope: Read-only investigation. No implementation decisions approved.
+Scope: Verified against `src/Game.h`, `src/Game.cpp`, `src/Pi.cpp`, `src/Space.cpp`, `src/gameconsts.h`. Lua, UI, input bindings, and other save/load consumers were not available for review.
 
-## Target behaviour
+## Confirmed findings
 
-Hybrid time acceleration:
+- `src/gameconsts.h`: `PHYSICS_HZ = 60.0`.
+- `src/Game.h`: `enum TimeAccel` with `PAUSED`, `1X`, `10X`, `100X`, `1000X`, `10000X`, `HYPERSPACE`.
+- `src/Game.cpp`: `s_timeAccelRates[] = {0, 1, 10, 100, 1000, 10000, 100000}`; `s_timeInvAccelRates[] = {0, 1, 0.1, 0.01, 0.001, 0.0001, 0.00001}`.
+- `Game::GetTimeStep()` returns `GetTimeAccelRate() * (1.0f / PHYSICS_HZ)`.
+- `Game::GetTimeAccelRate()` returns `m_hyperspaceTimeAccelRate` when in hyperspace, otherwise indexes `s_timeAccelRates` by `m_timeAccel`.
+- `Game::UpdateTimeAccel()` applies: paused early-return; off-ship cap to 1X; hyperspace state forces `HYPERSPACE`; docking/jumping/undocking cap to 10X; firing alert cap to 1X; nearby-ship alert cap to 10X (skipped when `m_forceTimeAccel`); proximity-based discrete caps (1X/10X/100X/1000X/10000X) when not forced; angular-velocity caps when player AI inactive.
+- `Game::SetTimeAccel()` zeroes angular state when increasing above 1X with rotation damping; calls `Ship::TimeAccelAdjust()` when decreasing; emits pause/resume events; resets `m_requestedTimeAccel` and `m_forceTimeAccel` on pause or hyperspace entry.
+- `src/Pi.cpp` `GameLoop::Update()` accumulates `deltaTime * GetTimeAccelRate()`, steps with `GetTimeStep()`, caps at `MAX_PHYSICS_TICKS` (default 4), discards accumulator on cap breach, calls `UpdateTimeAccel()` after physics and resets accumulator if rate changed.
+- `src/Space.cpp` `Space::TimeStep()` consumes `step` for frame/terrain collision, `UpdateFrame`, `StaticUpdate`, `TimeStepUpdate`, `UpdateOrbitRails`, Lua events/timers.
 
-- AUTO: game continuously calculates desired acceleration from distance/context.
-- MANUAL: player selects desired acceleration.
-- Both modes obey the same distance-derived maximum.
-- Manual mode must never bypass the distance restriction (unless for debug purposes).
-- Intended final relationship:
+## Incorrect / incomplete baseline findings
 
-  `actual = min(requested, distance_limit)`
+- Baseline lists save/load as a dependency to verify. Provided code shows `Game::ToJson` and `Game(const Json&)` do **not** serialize `m_timeAccel`, `m_requestedTimeAccel`, or `m_forceTimeAccel`. Acceleration state is not persisted across save/load (unless handled elsewhere outside the provided files).
+- Baseline describes `UpdateTimeAccel()` as applying restrictions; confirmed, but hyperspace unconditionally overrides the requested rate to `HYPERSPACE`, and `m_forceTimeAccel` skips the nearby-ship alert and proximity blocks entirely.
 
-- A continuous distance-to-acceleration function is being considered to replace discrete distance-based steps.
+## Missing dependencies
 
-This is a design target, not a description of current behaviour.
+- Input/UI/Lua bindings: symbols `RequestTimeAccel`, `RequestTimeAccelInc`, `RequestTimeAccelDec`, `GetTimeAccel`, `GetTimeAccelRate`, `GetTimeStep` have no visible callers in the provided files. Need repository-wide search for UI widgets, key bindings, and Lua API exposing time acceleration.
+- `force=true` callers: no caller in the provided files passes `force=true`. Need to find external callers and document exactly which restrictions they bypass (nearby-ship alert, proximity loop).
+- `Ship::TimeAccelAdjust()`, atmospheric torque, angular input scaling, flight assist, and `Propulsion::BeginAISequentialThrusters()` are referenced in the baseline but not present in the provided files; their interaction with timestep/inverse rate is unverified.
 
-## Existing architecture (from initial investigation)
+## Unanswered questions
 
-### Acceleration state — `src/Game.h`, `src/Game.cpp`
+- Where are time-acceleration input/UI/Lua bindings defined, and do they distinguish AUTO vs MANUAL mode?
+- Is acceleration state restored after load? If not, what default is applied?
+- Which callers use `force=true`, and do they bypass all proximity/alert caps or only some?
+- How does `Ship::TimeAccelAdjust()` use the timestep, and what assumptions does it make about discrete rate changes?
+- Do any consumers assume acceleration changes only in discrete enum increments?
 
-- `Game::TimeAccel` enum:
-  `PAUSED`, `1X`, `10X`, `100X`, `1000X`, `10000X`, `HYPERSPACE`.
-- Rate array: `0, 1, 10, 100, 1000, 10000, 100000`.
-- Inverse rate array: `0, 1, 0.1, 0.01, 0.001, 0.0001, 0.00001`.
-- `GetTimeStep()` returns `GetTimeAccelRate() / PHYSICS_HZ`.
-- `PHYSICS_HZ = 60`.
+## Risks for hybrid AUTO/MANUAL design
 
-State variables:
-- `m_requestedTimeAccel`: requested acceleration.
-- `m_timeAccel`: actual acceleration.
-- `m_forceTimeAccel`: force flag that may bypass some restrictions.
-
-Main functions:
-- `RequestTimeAccel()` sets the request and force flag.
-- `RequestTimeAccelInc()` / `RequestTimeAccelDec()` change the discrete request.
-- `UpdateTimeAccel()` applies restrictions and determines actual acceleration.
-- `SetTimeAccel()` applies actual acceleration and side effects.
-
-`UpdateTimeAccel()` reportedly applies:
-- Paused and hyperspace special handling.
-- Docking/jumping/undocking cap of 10X.
-- Firing alert cap of 1X.
-- Nearby-ship alert cap of 10X unless forced.
-- Proximity restrictions when not forced.
-- Angular-velocity restrictions when player AI is inactive.
-
-`SetTimeAccel()` reportedly:
-- Resets rotational state when acceleration increases and rotation damping is enabled.
-- Calls `Ship::TimeAccelAdjust()` when decreasing acceleration.
-- Emits pause/resume events.
-- Resets requested acceleration and force state when entering paused or hyperspace states.
-
-### Simulation loop
-
-`src/Pi.cpp` — `GameLoop::Update(deltaTime)`:
-- Accumulates `deltaTime * GetTimeAccelRate()`.
-- Uses `Game::GetTimeStep()` as the simulation step.
-- Runs up to `MAX_PHYSICS_TICKS` (default 4).
-- Calls `Game::TimeStep(step)` for each tick.
-- Discards accumulated time if the tick cap is exceeded.
-- Calculates render interpolation alpha.
-
-`src/Game.cpp` — `Game::TimeStep(step)`:
-- Advances game time.
-- Calls `Space::TimeStep(step)` and sound updates.
-- Handles hyperspace transitions.
-
-`src/Space.cpp` — `Space::TimeStep(step)`:
-- Runs frame and terrain collision.
-- Updates frames and bodies.
-- Runs static updates and body physics.
-- Updates orbital rails.
-- Processes Lua events/timers and body changes.
-
-### Physics and timestep
-
-`src/gameconsts.h`: `PHYSICS_HZ = 60`.
-
-The effective simulation step grows with acceleration:
-`step = acceleration_rate / 60`.
-
-At 10,000X, a physics step represents approximately 166.7 simulation seconds.
-
-`DynamicBody::TimeStepUpdate()` integrates velocity, angular velocity, rotation and position using the supplied timestep.
-
-`Frame::UpdateOrbitRails()` uses the timestep for orbital displacement and finite-difference velocity calculations.
-
-Collision and frame-transition checks occur during simulation steps. Large steps therefore risk coarse collision handling, inaccurate movement and abrupt frame transitions.
-
-The tick cap limits catch-up work; it does not keep the individual physics timestep small.
-
-### Other known dependencies
-
-- `Propulsion::BeginAISequentialThrusters()` enables sequential thrusters only at 1X.
-- Player autopilot requests 1X.
-- AI commands and propulsion methods use the current physics timestep.
-- `Ship::TimeAccelAdjust()` adjusts velocity when acceleration is decreased.
-- Atmospheric torque uses inverse acceleration rate.
-- Player angular input is scaled by inverse acceleration rate.
-- Flight assist and speed limiting use the supplied timestep.
-
-### Known restrictions / safeguards
-
-- Proximity caps.
-- Combat alert caps.
-- Docking/jumping/undocking caps.
-- Angular-velocity restrictions.
-- Rotation damping when increasing acceleration.
-- Velocity adjustment when decreasing acceleration.
-- Physics tick cap.
-- AI collision and suicide-recovery logic.
-- Speed limiter and frame-transition handling.
-
-## Investigation gaps — verify these first
-
-1. Exact proximity-limit algorithm: thresholds, distance calculation, body selection, reference-body logic and boundary behaviour.
-2. All callers and invocation timing of `UpdateTimeAccel()`.
-3. Every use of `TimeAccel`, enum values, rate arrays and acceleration accessors throughout the repository.
-4. Every caller using `force=true`, and precisely which restrictions it bypasses.
-5. Lua, UI and input bindings for acceleration controls.
-6. Save/load, configuration and persistence dependencies.
-7. Hyperspace entry, exit and special acceleration assumptions.
-8. Collision-space, terrain and frame-transition behaviour at large timesteps.
-9. Whether any systems depend on acceleration changing only in discrete increments.
-10. Whether any consumers assume the multiplier is an enum rather than a numeric rate.
-
-## Investigation rules
-
-- Verify this baseline against the current source before relying on it.
-- Treat unverified statements as hypotheses, not facts.
-- Prefer exact file paths, symbols and line references.
-- Search for all callers and consumers, not just the apparent main implementation.
-- Do not modify source files.
-- Do not implement the target design yet.
-- Record newly discovered facts, uncertainties and contradictions in the investigation report.
+- **Discrete enum only**: `GetTimeAccelRate()` indexes a static array by `TimeAccel` enum. There is no continuous numeric rate path; introducing arbitrary float rates requires changing the enum, accessor, and all callers.
+- **Discrete proximity caps**: `UpdateTimeAccel()` clamps using `std::min(newTimeAccel, Game::TIMEACCEL_10X)` etc. A continuous distance-to-acceleration function cannot be dropped in without rewriting this logic to compare numeric rates rather than enum ordinals.
+- **`m_forceTimeAccel` bypass semantics**: Unknown callers may skip entire restriction blocks; hybrid design must define whether MANUAL override can bypass proximity caps and under what conditions.
+- **Save/load gap**: Acceleration mode and requested rate are not serialized. AUTO/MANUAL state would be lost on save/load unless `ToJson`/constructor are extended.
+- **Accumulator reset**: `UpdateTimeAccel()` returning true zeroes the physics accumulator. Frequent AUTO rate changes could cause visible stutter.
+- **Tick cap interaction**: `MAX_PHYSICS_TICKS` discards accumulated time; large variable timesteps from continuous acceleration could exacerbate catch-up loss and collision tunneling.
