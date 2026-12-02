@@ -275,16 +275,19 @@ void CityOnPlanet::PrecalcInstanceTransforms(const matrix4x4d &stationOrient)
 	// before it is turned and placed, so no placement moves and nothing that
 	// inverts this transform (matrix4x4::Inverse) sees a scale. The collision
 	// mesh is scaled by its vertices instead (LoadBuildingType).
-	const float scale = float(CityScale::CityBuildingScale);
-	const matrix4x4f scaleMatrix = matrix4x4f::ScaleMatrix(scale);
-
 	const matrix3x3f orient(stationOrient.GetOrient());
+	const matrix4x4f scaleMatrix = matrix4x4f::ScaleMatrix(float(CityScale::CityBuildingScale));
 
 	// Cache building instance transforms
 	// TODO: this could easily be represented as a 4x3 matrix or dual quaternion for significantly less bandwidth
 	// That requires an "instance buffer" that isn't a 4x4 matrix per instance though... :(
 	for (const auto &building : m_enabledBuildings) {
-		m_instanceTransforms.emplace_back(orient * matrix3x3f::RotateY(building.yaw) * scaleMatrix, building.pos);
+		// orient * RotateY(yaw) * ScaleMatrix(S_b): matrix4x4 is column-major
+		// and applies its translation column last, so the building is scaled
+		// in its own space, then turned, then placed at building.pos
+		matrix4x4f transform = matrix4x4f(orient) * matrix4x4f::RotateYMatrix(building.yaw) * scaleMatrix;
+		transform.SetTranslate(building.pos);
+		m_instanceTransforms.push_back(transform);
 	}
 }
 
