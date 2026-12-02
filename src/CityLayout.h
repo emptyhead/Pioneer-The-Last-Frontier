@@ -4,6 +4,7 @@
 #ifndef _CITYLAYOUT_H
 #define _CITYLAYOUT_H
 
+#include "CityScale.h"
 #include "Random.h"
 
 #include <cstdint>
@@ -111,7 +112,7 @@ public:
 		double radius; // at the ground, m
 	};
 
-	static constexpr double CELL = 50.0; // CityOnPlanet::CELLSIZE
+	static constexpr double CELL = CityScale::CELL; // CityOnPlanet::CELLSIZE
 
 	CityLayout(const Facts &facts, const Ground &ground);
 

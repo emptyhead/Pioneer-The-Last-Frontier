@@ -1,0 +1,17 @@
+// Copyright © 2008-2026 Pioneer Developers. See AUTHORS.txt for details
+// Licensed under the terms of the GPL v3. See licenses/GPL-3.txt
+
+#ifndef _CITYSCALE_H
+#define _CITYSCALE_H
+
+// Compile-time constants shared by the city plan (CityLayout) and the city's
+// buildings and ground (CityOnPlanet). The city-scale factors of
+// docs/investigations/city-scale-blueprint.md will live here too; they are
+// developer-controlled, so changing them needs a rebuild and a restart.
+namespace CityScale {
+	// The plan's cell size (m). CityLayout::CELL aliases it, and
+	// CityOnPlanet::CELLSIZE is the same size in whole metres.
+	inline constexpr double CELL = 50.0;
+}
+
+#endif /* _CITYSCALE_H */

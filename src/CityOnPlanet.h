@@ -4,6 +4,7 @@
 #ifndef _CITYONPLANET_H
 #define _CITYONPLANET_H
 
+#include "CityScale.h"
 #include "FrameId.h"
 #include "Random.h"
 #include "JsonFwd.h"
@@ -140,8 +141,8 @@ public:
 	static void SetCityModelPatterns(const SystemPath &path);
 
 	static constexpr double RADIUS = 5000.0;
-	// size of a city grid cell
-	static constexpr uint32_t CELLSIZE = 50;
+	// size of a city grid cell, the same as the plan's (CityScale.h)
+	static constexpr uint32_t CELLSIZE = static_cast<uint32_t>(CityScale::CELL);
 	// maximum number of cells a single building may take up
 	static constexpr uint32_t CELLMAX = 32;
 
