@@ -99,9 +99,14 @@ public:
 	void GetGroundData(Graphics::CityGroundDataBlock &out) const;
 	Graphics::Texture *GetRoadTexture() const { return m_roadTexture.Get(); }
 	Graphics::Texture *GetLotTexture() const { return m_lotTexture.Get(); }
-	static constexpr double GROUND_RANGE = 40000.0;
+	// Scaled by CityScale::CityViewScale, so the roads and lots reach as far
+	// as the city itself is drawn (SQRMAXCITYDIST in SpaceStation.cpp).
+	// Left fixed, buildings would show over bare terrain.
+	static constexpr double GROUND_RANGE = 40000.0 * CityScale::CityViewScale;
 	// and the gardens under its domes alone further out, fading out towards
-	// GARDEN_RANGE
+	// GARDEN_RANGE. Not scaled: at CityViewScale = 1.0 the city is culled
+	// long before that fade completes. It needs scaling only once
+	// 100 km * CityViewScale approaches 500 km.
 	static constexpr double GARDEN_RANGE = 500000.0;
 
 	// The radius (m) of the city a ground station will have, without generating

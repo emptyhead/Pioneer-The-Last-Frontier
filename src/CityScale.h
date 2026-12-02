@@ -12,6 +12,11 @@ namespace CityScale {
 	// The plan's cell size (m). CityLayout::CELL aliases it, and
 	// CityOnPlanet::CELLSIZE is the same size in whole metres.
 	inline constexpr double CELL = 50.0;
+
+	// CityViewScale (S_v): the draw, fade and culling distances of a city's
+	// ground, buildings, night lights and forcefields. 1.0 leaves every
+	// distance as it was tuned.
+	inline constexpr double CityViewScale = 1.0;
 }
 
 #endif /* _CITYSCALE_H */
