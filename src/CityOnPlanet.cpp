@@ -271,13 +271,20 @@ void CityOnPlanet::PrecalcInstanceTransforms(const matrix4x4d &stationOrient)
 
 	m_instanceTransforms.clear();
 
+	// CityBuildingScale is render-only: it scales a building in its own space,
+	// before it is turned and placed, so no placement moves and nothing that
+	// inverts this transform (matrix4x4::Inverse) sees a scale. The collision
+	// mesh is scaled by its vertices instead (LoadBuildingType).
+	const float scale = float(CityScale::CityBuildingScale);
+	const matrix4x4f scaleMatrix = matrix4x4f::ScaleMatrix(scale);
+
 	const matrix3x3f orient(stationOrient.GetOrient());
 
 	// Cache building instance transforms
 	// TODO: this could easily be represented as a 4x3 matrix or dual quaternion for significantly less bandwidth
 	// That requires an "instance buffer" that isn't a 4x4 matrix per instance though... :(
 	for (const auto &building : m_enabledBuildings) {
-		m_instanceTransforms.emplace_back(orient * matrix3x3f::RotateY(building.yaw), building.pos);
+		m_instanceTransforms.emplace_back(orient * matrix3x3f::RotateY(building.yaw) * scaleMatrix, building.pos);
 	}
 }
 
@@ -301,6 +308,46 @@ void CityOnPlanet::LoadBuildingType(std::string_view key, const Json &buildingDe
 
 	if (!out.model->GetCollisionMesh().Get()) {
 		out.model->CreateCollisionMesh();
+	}
+
+	// CityBuildingScale (S_b): the collision mesh is built from a scaled copy
+	// of the model's vertices, never from a scaled transform. Geom holds a
+	// const GeomTree * and no scale, and matrix4x4::Inverse() is a transpose,
+	// so a scaled collision transform would corrupt edge.len against
+	// isect.dist. GeomTree derives its radius, AABB, edge lengths and both BVH
+	// trees from the vertices it is given, so the scaled tree is consistent
+	// with the scaled render transform (PrecalcInstanceTransforms).
+	const double scale = CityScale::CityBuildingScale;
+	const CollMesh *unscaledMesh = out.model->GetCollisionMesh().Get();
+	const GeomTree *unscaledTree = unscaledMesh->GetGeomTree();
+
+	std::unique_ptr<GeomTree> scaledTree;
+	if (scale == 1.0) {
+		// as it was modelled: keep the model's own mesh, and its AABB and
+		// radius exactly as CreateCollisionMesh made them
+		scaledTree.reset();
+	} else {
+		const std::vector<vector3f> &vertices = unscaledTree->GetVertices();
+		std::vector<vector3f> scaledVertices(vertices.size());
+		for (size_t i = 0; i < vertices.size(); i++)
+			scaledVertices[i] = vertices[i] * float(scale);
+		scaledTree.reset(new GeomTree(int(vertices.size()), unscaledTree->GetNumTris(),
+			scaledVertices, std::vector<Uint32>(unscaledTree->GetIndices(), unscaledTree->GetIndices() + unscaledTree->GetNumTris() * 3),
+			std::vector<Uint32>(unscaledTree->GetTriFlags(), unscaledTree->GetTriFlags() + unscaledTree->GetNumTris())));
+
+		// the AABB and radius come from the scaled tree, so CollMesh,
+		// GetModelSize, clipRadius, tryPlot and RenderShadowCaster all read
+		// the same dimensions. CollMesh owns the tree (its destructor deletes
+		// it), and the model keeps the CollMesh alive for every Geom built
+		// from it in Generate.
+		const Aabb &aabb = scaledTree->GetAabb();
+		std::unique_ptr<CollMesh> mesh(new CollMesh);
+		mesh->GetAabb().min = aabb.min;
+		mesh->GetAabb().max = aabb.max;
+		mesh->SetRadius(aabb.GetRadius());
+		mesh->SetNumTriangles(unscaledMesh->GetNumTriangles());
+		mesh->SetGeomTree(scaledTree.release());
+		out.model->SetCollisionMesh(mesh.release());
 	}
 
 	const Aabb aabb = out.model->GetCollisionMesh()->GetAabb();
@@ -388,7 +435,7 @@ void CityOnPlanet::LoadCityFlavour(const FileSystem::FileInfo &file)
 {
 	Json fileData = JsonUtils::LoadJsonDataFile(file.GetPath(), true);
 	if (!fileData.is_object()) {
-		Log::Info("CityOnPlanet: Could not load city definition file '{}' as a valid JSON file.", file.GetPath());
+		Log::Info("CityOnPlanet: Could not load city definition '{}' as a valid JSON file.", file.GetPath());
 		return;
 	}
 

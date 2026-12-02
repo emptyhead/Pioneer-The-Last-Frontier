@@ -17,6 +17,13 @@ namespace CityScale {
 	// ground, buildings, night lights and forcefields. 1.0 leaves every
 	// distance as it was tuned.
 	inline constexpr double CityViewScale = 1.0;
+
+	// CityBuildingScale (S_b): the width, depth and height of a city's
+	// buildings, and of their collision meshes, which are built from scaled
+	// vertices rather than a scaled transform (Geom holds no scale, and
+	// matrix4x4::Inverse() is only valid without one). 1.0 leaves every
+	// building as it was modelled.
+	inline constexpr double CityBuildingScale = 1.0;
 }
 
 #endif /* _CITYSCALE_H */
