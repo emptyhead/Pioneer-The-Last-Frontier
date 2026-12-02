@@ -350,7 +350,7 @@ void CityOnPlanet::LoadBuildingType(std::string_view key, const Json &buildingDe
 		mesh->SetRadius(aabb.GetRadius());
 		mesh->SetNumTriangles(unscaledMesh->GetNumTriangles());
 		mesh->SetGeomTree(scaledTree.release());
-		out.model->SetCollisionMesh(mesh.release());
+		out.model->SetCollisionMesh(RefCountedPtr<CollMesh>(mesh.release()));
 	}
 
 	const Aabb aabb = out.model->GetCollisionMesh()->GetAabb();
@@ -618,7 +618,7 @@ CityOnPlanet::CityOnPlanet(Planet *planet, SpaceStation *station, const Uint32 s
 	m_rand.seed(seed);
 
 	if (s_cityFlavours.empty()) {
-		return; // no buildings available to generate, we already logged an error about this during startup
+		return; // no buildings available, we already logged an error about this during startup
 	}
 
 	// TODO: allow specifying city flavors based on various parameters (faction, world type, set from custom system def, etc.)
