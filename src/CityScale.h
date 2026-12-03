@@ -9,9 +9,15 @@
 // docs/investigations/city-scale-blueprint.md will live here too; they are
 // developer-controlled, so changing them needs a rebuild and a restart.
 namespace CityScale {
+	// CityLayoutScale (S_l): the plan's cell size, and the per-cell metre
+	// thresholds that go with it (slopes, lookup and light grid cells, the
+	// garden rims). The city's shape constants stay in absolute metres. 1.0
+	// leaves every cell as it was tuned.
+	inline constexpr double CityLayoutScale = 1.0;
+
 	// The plan's cell size (m). CityLayout::CELL aliases it, and
 	// CityOnPlanet::CELLSIZE is the same size in whole metres.
-	inline constexpr double CELL = 50.0;
+	inline constexpr double CELL = 50.0 * CityLayoutScale;
 
 	// CityViewScale (S_v): the draw, fade and culling distances of a city's
 	// ground, buildings, night lights and forcefields. 1.0 leaves every
