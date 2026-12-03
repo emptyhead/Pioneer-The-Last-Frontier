@@ -126,11 +126,15 @@ static inline float Luminance(const vector3f &c)
 }
 
 // Forcefield (forcefield.glsl). Its rim is sampled for the lowest ground under
-// it, and its skirt reaches this far lower (m)
+// it, and its skirt reaches this far lower (m). Both the skirt and the
+// clearance it keeps the buildings inside scale with the plan's cell
+// (CityScale::CityLayoutScale), as do the domes themselves; the fit loop's
+// growth, step count and the struts, openings and impacts stay as they are.
 static constexpr int FORCEFIELD_RIM_SAMPLES = 48;
-static constexpr double FORCEFIELD_SKIRT = 40.0;
-// grown in steps until every building is this far inside it (m)
-static constexpr double FORCEFIELD_CLEARANCE = 20.0;
+static constexpr double FORCEFIELD_SKIRT = 40.0 * CityScale::CityLayoutScale;
+// grown in steps until every building is this far inside it (m); the plan
+// keeps its buildings clear of its domes by the same (Facts::domeClearance)
+static constexpr double FORCEFIELD_CLEARANCE = 20.0 * CityScale::CityLayoutScale;
 static constexpr double FORCEFIELD_FIT_GROWTH = 1.02;
 static constexpr int FORCEFIELD_FIT_STEPS = 60;
 // struts: tubes this share of the sphere's radius thick (times the flavour's
@@ -1757,8 +1761,9 @@ void CityOnPlanet::BuildForcefield(SpaceStation *station, double cx, double cz, 
 	const vector3d middle = axisX * cx + axisZ * cz;
 	const vector3d middleDir = (stationPos + middle).Normalized();
 	const double ground = (middleDir * m_planet->GetTerrainHeight(middleDir) - stationPos).Dot(up);
-	// the buildings it holds: those under it (the plan's domes), or all
-	const double reach = (m_layout && !m_layout->GetDomes().empty()) ? a + 100.0 : 1e30;
+	// the buildings it holds: those under it (the plan's domes), or all;
+	// the margin round a dome scales with the plan's cell
+	const double reach = (m_layout && !m_layout->GetDomes().empty()) ? a + 100.0 * CityScale::CityLayoutScale : 1e30;
 
 	// the outer top corner of each building (the station's among them):
 	// distance out from its middle and height over the station, m
