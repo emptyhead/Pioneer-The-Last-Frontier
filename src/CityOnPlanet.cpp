@@ -94,8 +94,11 @@ static constexpr float FLOOD_SPACING = 60.0f;
 // the light map's texels are at least this size (m), and at most this many across
 static constexpr float LIGHT_MAP_TEXEL = 16.0f;
 static constexpr uint32_t LIGHT_MAP_MAX = 1024;
-// the light grid: cell size (m), lights per cell and texture width (as in city-lights.glsl)
-static constexpr float LIGHT_GRID_CELL = 40.0f;
+// the light grid: cell size (m), lights per cell and texture width (as in
+// city-lights.glsl). The cell size scales with the plan's cell (CityScale::
+// CityLayoutScale), so a cell holds as many lights as it was tuned for;
+// LIGHT_CELL_MAX stays, the most kept per cell, as CITY_CELL_MAX_LIGHTS.
+static constexpr float LIGHT_GRID_CELL = 40.0f * CityScale::CityLayoutScale;
 static constexpr uint32_t LIGHT_CELL_MAX = 24;
 static constexpr uint32_t LIGHT_ATLAS_WIDTH = 1024;
 // indices are stored as floats, exact below 2^24

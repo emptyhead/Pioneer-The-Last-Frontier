@@ -174,7 +174,11 @@ public:
 	void PackRoads(std::vector<float> &atlas, float info[4], float rect[4]) const;
 
 	static constexpr uint32_t TEXEL_WIDTH = 1024;
-	static constexpr double LOOKUP_CELL = 100.0;
+	// width of a lookup cell (m), which holds the roads of a patch of the
+	// plan: it scales with the plan's cell (CityScale::CityLayoutScale), so a
+	// cell holds as many roads as it was tuned for. LOOKUP_MAX stays, the
+	// most drawn per cell, as GROUND_CELL_MAX in city-ground.glsl.
+	static constexpr double LOOKUP_CELL = 100.0 * CityScale::CityLayoutScale;
 	static constexpr uint32_t LOOKUP_MAX = 24; // segments drawn per lookup cell
 
 private:
