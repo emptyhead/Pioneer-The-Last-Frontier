@@ -66,13 +66,14 @@ static constexpr double MAIN_LAMP_SPACING = 32.0;
 // garden lamps scattered over the greens under the domes: low, warm and dim,
 // each open cell of the plan with this chance of one, clear of the roads and
 // the buildings by this much and of the domes' rims, where the grass thins
-// out (city-ground.glsl), by that much (m)
+// out (city-ground.glsl), by that much. The rims scale with the plan's cell
+// (CityScale::CityLayoutScale), and so does this.
 static constexpr float GARDEN_LAMP_HEIGHT = 3.0f;
 static constexpr float GARDEN_LAMP_RADIUS = 16.0f;
 static constexpr float GARDEN_LAMP_BRIGHTNESS = 14.0f;
 static constexpr double GARDEN_LAMP_CHANCE = 0.45;
 static constexpr double GARDEN_LAMP_CLEARANCE = 6.0;
-static constexpr double GARDEN_LAMP_RIM = 70.0;
+static constexpr double GARDEN_LAMP_RIM = 70.0 * CityScale::CityLayoutScale;
 // lights at the foot of the buildings' facades
 static constexpr float FACADE_HEIGHT = 4.0f;
 static constexpr float FACADE_OFFSET = 4.0f;

@@ -59,8 +59,13 @@ uniform sampler2D cityLots;
 #define GROUND_SHRUB vec3(0.05, 0.11, 0.04)
 #define GROUND_LOAM vec3(0.13, 0.095, 0.06)
 // the band inside a dome's rim where the grass thins out to the bare ground
-// (in from the dome's sphere) [m]
-#define GROUND_GARDEN_RIM 60.0
+// (in from the dome's sphere). The plan keeps its gardens inside the same
+// band (the 70 m of CityLayout::Outline) and the garden lamps keep clear of
+// it by that much (GARDEN_LAMP_RIM in CityOnPlanet.cpp); all three scale with
+// the plan's cell (CityScale::CityLayoutScale), which is what the lot grid's
+// cell size groundLotRect.z is, so the band follows it here: 1.2 cells, the
+// 60 m it was at the 50 m cell.
+#define GROUND_GARDEN_RIM (1.2 * groundLotRect.z)
 // the bushes: one at most per cell this wide [m]
 #define GROUND_BUSH_CELL 5.0
 // the flowers: one at most per cell this wide [m], this wide in it [cells]

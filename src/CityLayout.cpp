@@ -12,10 +12,14 @@ namespace {
 	constexpr double kPi = 3.14159265358979323846;
 	constexpr float BLOCKED = std::numeric_limits<float>::infinity();
 
+	// The per-cell metre thresholds below are differences of ground height
+	// measured across one cell (m_slope is hi - lo over a cell, not a
+	// gradient), so they scale with the cell: CityScale::CityLayoutScale.
+
 	// ground more than this out of level over a cell (m) is left unbuilt
-	constexpr double STEEP_CELL = 10.0;
+	constexpr double STEEP_CELL = 10.0 * CityScale::CityLayoutScale;
 	// streets don't climb more than this between neighbouring cells (m)
-	constexpr double STREET_CLIMB = 5.0;
+	constexpr double STREET_CLIMB = 5.0 * CityScale::CityLayoutScale;
 	// slope below which ground counts as flat
 	constexpr double FLAT_SLOPE = 0.08;
 	// cells that need this much of the city's density to be built up
@@ -453,6 +457,11 @@ void CityLayout::Outline(const Analysis &a)
 	const double R = m_facts.radius;
 	const uint32_t seed = m_facts.seed;
 	const double portHalf = 0.5 * CELL * std::hypot(double(m_facts.portCells[0]), double(m_facts.portCells[1]));
+	// the band inside a dome's rim where the gardens thin out to the bare
+	// ground (m). The ground shader has the same band as GROUND_GARDEN_RIM
+	// (1.2 cells of city-ground.glsl), and the garden lamps keep clear of the
+	// rim by GARDEN_LAMP_RIM (CityOnPlanet.cpp); all three scale with the cell.
+	const double gardenRim = 70.0 * CityScale::CityLayoutScale;
 
 	// the heart: drawn towards the flat land round the starport
 	const double landLen = std::hypot(a.landX, a.landZ);
@@ -680,7 +689,7 @@ void CityLayout::Outline(const Analysis &a)
 			case Shape::DOME_CLUSTER:
 			case Shape::CRATER:
 				for (const Dome &dome : m_domes)
-					if (std::hypot(x - dome.x, z - dome.z) < dome.radius - 70.0)
+					if (std::hypot(x - dome.x, z - dome.z) < dome.radius - gardenRim)
 						d = 1.0 + 0.1 * n1;
 				threshold = 0.5;
 				break;
@@ -688,7 +697,7 @@ void CityLayout::Outline(const Analysis &a)
 			// drawn to the starport
 			if (m_shape != Shape::DOME_CLUSTER && m_shape != Shape::CRATER)
 				d += 0.3 * std::exp(-std::pow(std::hypot(x, z) / 600.0, 2.0));
-			d *= 1.0 - Smooth(6.0, 16.0, m_slope[k]);
+			d *= 1.0 - Smooth(6.0 * CityScale::CityLayoutScale, 16.0 * CityScale::CityLayoutScale, m_slope[k]);
 			if (m_sea[k] || m_port[k])
 				d = 0.0;
 			m_density[k] = float(d);
