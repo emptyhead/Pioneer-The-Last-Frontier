@@ -23,7 +23,7 @@ namespace CityScale {
 	// vertices rather than a scaled transform (Geom holds no scale, and
 	// matrix4x4::Inverse() is only valid without one). 1.0 leaves every
 	// building as it was modelled.
-	inline constexpr double CityBuildingScale = 1.0;
+	inline constexpr double CityBuildingScale = 3.0;
 }
 
 #endif /* _CITYSCALE_H */
