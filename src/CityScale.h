@@ -13,7 +13,7 @@ namespace CityScale {
 	// thresholds that go with it (slopes, lookup and light grid cells, the
 	// garden rims). The city's shape constants stay in absolute metres. 1.0
 	// leaves every cell as it was tuned.
-	inline constexpr double CityLayoutScale = 1.0;
+	inline constexpr double CityLayoutScale = 2.0;
 
 	// The plan's cell size (m). CityLayout::CELL aliases it, and
 	// CityOnPlanet::CELLSIZE is the same size in whole metres.
@@ -29,7 +29,7 @@ namespace CityScale {
 	// vertices rather than a scaled transform (Geom holds no scale, and
 	// matrix4x4::Inverse() is only valid without one). 1.0 leaves every
 	// building as it was modelled.
-	inline constexpr double CityBuildingScale = 1.0;
+	inline constexpr double CityBuildingScale = 3.0;
 }
 
 #endif /* _CITYSCALE_H */

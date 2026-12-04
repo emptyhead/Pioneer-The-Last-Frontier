@@ -104,11 +104,15 @@ Make `CityOnPlanet::CELLSIZE` derive from `CityLayout::CELL` instead of maintain
 
 Gate: with all scale factors at 1.0, confirm functionally identical city layout and dimensions.
 
+## Stage 0 - Complete and tested - details in aider history
+
 **Stage 1 — View scale (`S_v`)**
 
 Apply `S_v` to the visibility, lighting and culling distances listed in Section 2. No geometry changes.
 
 Gate: city ground, buildings, lights and forcefields remain visible at the intended scaled distances. Check the interaction between `GROUND_RANGE` and `SQRMAXCITYDIST`.
+
+## Stage 1 - Complete and tested - details in aider history
 
 **Stage 2 — Building scale (`S_b`)**
 
@@ -120,6 +124,8 @@ Keep `S_l = 1`.
 
 Gate: collision behaves correctly; rendered buildings match collision dimensions; no unexpected `CELLMAX` truncation within the intended scale range; no significant increase in `tryPlot` failures.
 
+## Stage 2 - Complete and tested - details in aider history
+
 **Stage 3 — Layout scale (`S_l`)**
 
 Scale `CELL`, `LOOKUP_CELL`, `LIGHT_GRID_CELL`, `STEEP_CELL`, `STREET_CLIMB`, `Smooth(6,16)` and the other layout-dependent constants identified in Section 3.
@@ -127,6 +133,95 @@ Scale `CELL`, `LOOKUP_CELL`, `LIGHT_GRID_CELL`, `STEEP_CELL`, `STREET_CLIMB`, `S
 Keep `S_b` independently adjustable.
 
 Gate: segments per lookup cell and lights per grid cell remain within expected capacity. Check terrain grounding, buildability and road density. Watch for the `"too many night lights"` warning.
+
+## Stage 3 — City Layout Scale: Implemented and Tested
+
+**Status:** Complete
+**Tested values:** `CityLayoutScale = 1.0` and `CityLayoutScale = 2.0`
+**Build result:** Successful
+**Runtime result:** Passed
+
+### 3.1. Implementation
+
+Added `CityLayoutScale` to `src/CityScale.h` as a developer-controlled compile-time factor, following the existing `CityBuildingScale` and `CityViewScale` conventions.
+
+The shared cell dimension is now:
+
+```cpp
+inline constexpr double CELL = 50.0 * CityLayoutScale;
+```
+
+`CityOnPlanet::CELLSIZE` continues to derive from `CityScale::CELL`, preserving a single source of truth.
+
+The following dimensions scale with `CityLayoutScale`:
+
+| File | Values scaled |
+|---|---|
+| `CityLayout.cpp` | `STEEP_CELL`, `STREET_CLIMB`, slope smoothing thresholds `6.0` and `16.0`, dome rim offset `70.0` |
+| `CityLayout.h` | `LOOKUP_CELL` |
+| `CityOnPlanet.cpp` | `LIGHT_GRID_CELL`, `FORCEFIELD_CLEARANCE`, `FORCEFIELD_SKIRT`, `GARDEN_LAMP_RIM`, forcefield reach extension `100.0` |
+| `city-ground.glsl` | `GROUND_GARDEN_RIM` |
+
+The ground garden rim is derived from the existing lot-cell dimension. No additional shader uniform was introduced.
+
+`Facts::domeClearance` continues to use the scaled `FORCEFIELD_CLEARANCE`.
+
+### 3.2. Deliberately unchanged
+
+The following remain fixed:
+
+- `LOOKUP_MAX`, `GROUND_CELL_MAX`, `LIGHT_CELL_MAX` and `CITY_CELL_MAX_LIGHTS`: 24.
+- Atlas widths: 1024.
+- `CELLMAX`: 32.
+- `MIN_PATCH`: 12.
+- `MAX_DOMES`: 8.
+- Road widths, walkways, setbacks, plot margins and building clearance.
+- Forcefield strut, opening and impact dimensions.
+- Lamp spacing, heights and radii.
+- `LIGHT_NEAR_DISTANCE` and `LIGHT_HEIGHT_RANGE`.
+- `GARDEN_RANGE`.
+- Terrain erosion distances `CITY_KEEP_M` and `CITY_FADE_M`.
+- Ground appearance details such as `GROUND_BUSH_CELL`, flower dimensions and `GROUND_SLAB`.
+- Random generation bounds and `fillOf` / `weightOf` probabilities.
+
+### 3.3. Scaling assumptions and unresolved considerations
+
+The following decisions were made conservatively:
+
+| Question | Decision |
+|---|---|
+| Q1: `m_ext` margin and clamps | Keep the 1500m margin and 40/400 cell clamps fixed |
+| Q2: Absolute-metre shape constants | Keep fixed initially |
+| Q3: `MIN_PATCH` | Keep at 12 cells |
+| Q4: Larger blocks and plots | Keep existing cell definitions; monitor placement failures |
+| Q5: Dome fit loop | Retain existing loop and verify clearance at larger scale |
+
+These are initial design decisions, not proof that every fixed dimension will remain appropriate at all future scale values.
+
+### 3.4. Validation
+
+Tested at:
+
+- `CityLayoutScale = 1.0`
+- `CityLayoutScale = 2.0`
+
+Both configurations built and ran successfully.
+
+The Stage 3 forcefield tests passed, including dome clearance, skirt placement and fit-loop convergence.
+
+The Stage 3 implementation was tested independently of subsequent changes. No runtime settings or configuration UI were introduced.
+
+### 3.5. Determinism note
+
+`src/Random.h` confirms that `Random::Double(min, limit)` and `Random::Int32(min, max)` each consume exactly one `mPCG()` draw.
+
+Changing random bounds therefore does not shift the random sequence. Stage 3 does not change random bounds; lookup and light-grid cell dimensions are deterministic spatial partitioning parameters.
+
+### 3.6. Completion
+
+Stage 3 is complete. The layout scale is compile-time controlled through `CityScale.h`, and the existing building and view scale factors remain independent.
+
+Further changes to fixed dimensions should be evaluated separately rather than folded into this completed stage.
 
 **Stage 4 — Optional city-radius scaling**
 
@@ -137,6 +232,14 @@ Any radius adjustment must be mirrored in `GetCitySummary`, which re-derives the
 Investigate `TerrainErosion::CITY_KEEP_M` and `CITY_FADE_M` (15/30 km absolute). If the city radius grows beyond their intended range, erosion may cut into the designed ground beneath the city. Scale or otherwise account for these thresholds if necessary.
 
 This stage is optional and should not block the three core scale factors.
+
+## Stage 4 notes - investigated and found that:
+
+`m_cityRadius += stationSizeMax * CELLSIZE;`
+
+already derives the physical starport contribution from cell size and station dimensions. As layout scale increases, the station's size in cells decreases correspondingly, leaving its physical dimensions approximately unchanged.
+
+So we deliberately did not add another radius multiplier.
 
 ## 5. Validation
 
@@ -169,3 +272,51 @@ Determinism is expected to remain safe: `Random::Double(min,limit)` and `Int32(m
 - Ownership and lifetime of scaled collision meshes and their `GeomTree` instances.
 
 These should be resolved only where necessary for the relevant implementation stage. Do not restart the broad source investigation.
+
+===
+
+# Results
+
+We've investigated and resolved a substantial amount of that list. But I would distinguish between confirmed by source inspection, tested successfully, and not yet explicitly tested.
+
+Here's how I'd update it.
+1. Validation checklist
+Original validation item	Current status
+All factors at 1× reproduce original behaviour	Not fully confirmed
+S_b = 2, other factors 1×	Tested
+Collision and rendering at larger building scale	Tested
+No unexpected CELLMAX truncation	Not explicitly confirmed
+No significant tryPlot failure increase	Not explicitly confirmed
+S_l = 2 lookup and light-grid behaviour	Stage 3 passed
+No excessive night-light warnings	Passed as part of Stage 3
+Compare SEAMS logs	Not explicitly confirmed
+Test S_b > S_l combinations	2× building / 1× layout tested
+Clean restart after compile-time changes	Rebuild and restart workflow used
+
+One qualification: the 1× tests passed, but we haven't established that every generated layout is byte-for-byte or functionally identical to the original pre-change version.
+2. Open risks
+Original risk	What we know now
+24 items per cell exceeded	Source capacities confirmed; Stage 3 passed testing
+Per-type cellSize headroom	Still worth monitoring at larger building scales
+1024 light-map capacity	Capacity identified; no confirmed failure
+Building sinking on slopes	Still worth monitoring; coarse/fine terrain sampling difference identified
+Dome skirt burial	Stage 3 forcefield tests passed
+Forcefield fit loop	Tested successfully at 2×
+Unchanged clearances and road widths	Deliberate design decision; visual acceptability remains subjective
+
+3. Source-level questions
+These have largely been resolved:
+Question	Status
+TerrainErosion::AddCity valley levelling	Erosion order investigated; no Stage 3 change needed
+BaseSphere::GetDrawnRadius	Not confirmed as a required change
+Starport radius arithmetic	Resolved: approximately invariant under layout scaling
+Collision mesh ownership and GeomTree lifetime	Addressed in Stage 2 implementation; builds and runs successfully
+
+My recommendation for the document
+Don't delete the original checklist. Convert it into three sections:
+- Confirmed and tested
+- Investigated and resolved
+- Remaining monitoring items
+That preserves the engineering history without making completed investigations look unfinished.
+
+The most important remaining validation is probably a deliberate SEAMS comparison and a check for CELLMAX/tryPlot behaviour at your intended final scale combination. Everything else has made substantial progress.
